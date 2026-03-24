@@ -10,9 +10,9 @@ Built with CGO. Requires OpenSlide 4.0+ installed on the host.
 
 | Platform | Status | Notes |
 |---|---|---|
-| macOS Apple Silicon (M1–M4) | Supported | Recommended |
-| macOS Intel (x86_64) | Supported | Minor path difference, see below |
-| Linux (x86_64 / ARM64) | Supported | Recommended |
+| macOS Apple Silicon - ARM64 | Supported | |
+| macOS x86_64 | Supported | Minor path difference, see below |
+| Linux (x86_64 / ARM64) | Supported | |
 | Windows | Not recommended | See note below |
 
 **Windows:** CGO on Windows requires a GCC toolchain (MinGW-w64) and manual wiring of OpenSlide's pre-built DLLs into the include/lib paths. This is error-prone and not actively tested. If you are on Windows, use WSL2 (treated as Linux) or the Docker option below instead.
@@ -27,7 +27,7 @@ This library uses CGO and calls into the OpenSlide C library at build time. You 
 - A C compiler (`gcc` or `clang`)
 - OpenSlide 4.0+ and `pkg-config`
 
-### macOS (Apple Silicon — M1/M2/M3/M4)
+### macOS (ARM64)
 
 ```sh
 brew install pkg-config
@@ -46,7 +46,7 @@ Reload your shell:
 source ~/.zshrc
 ```
 
-### macOS (Intel)
+### macOS (x86_64)
 
 Same `brew install` commands. The only difference is Homebrew installs to `/usr/local` on Intel, so if you need to set the path manually:
 

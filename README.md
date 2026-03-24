@@ -94,6 +94,20 @@ go build ./...
 go test -v -race ./...
 ```
 
+## Makefile
+
+A `Makefile` is included for common tasks:
+
+| Target | Description |
+|---|---|
+| `make build` | Compile the package |
+| `make test` | Run tests with the race detector |
+| `make lint` | Run `golangci-lint` |
+| `make clean` | Remove build artifacts |
+| `make check-openslide` | Verify OpenSlide is installed and visible to `pkg-config` |
+
+Run `make check-openslide` first if you're unsure whether your environment is set up correctly — it will print the installed OpenSlide version or a warning if it can't be found.
+
 ---
 
 ## A note on the OpenSlide 4.x include path

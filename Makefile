@@ -1,0 +1,17 @@
+.PHONY: build test lint clean check-openslide
+
+build:
+	go build ./...
+
+test:
+	go test -v -race ./...
+
+lint:
+	golangci-lint run
+
+clean:
+	go clean ./...
+
+check-openslide:
+	@pkg-config --modversion openslide 2>/dev/null || \
+		echo "WARNING: OpenSlide not found. Install OpenSlide 4.0+ or use Docker."

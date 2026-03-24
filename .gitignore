@@ -1,0 +1,22 @@
+# Build output
+*.o
+*.a
+*.so
+*.dylib
+
+# Go
+/vendor/
+*.test
+*.out
+
+# Editor / IDE
+.cursor/
+.idea/
+.vscode/
+
+# Dev docs (internal notes, not for public repo)
+dev-docs/
+
+# OS
+.DS_Store
+Thumbs.db

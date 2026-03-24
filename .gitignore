@@ -20,3 +20,4 @@ dev-docs/
 # OS
 .DS_Store
 Thumbs.db
+testdata/

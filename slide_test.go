@@ -197,3 +197,68 @@ func TestPropertiesClosedSlide(t *testing.T) {
 		t.Fatalf("expected ErrSlideClosed, got %v", err)
 	}
 }
+
+func TestReadRegion(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	// Read a 256x256 region from level 0
+	img, err := s.ReadRegion(0, 0, 0, 256, 256)
+	if err != nil {
+		t.Fatalf("ReadRegion() failed: %v", err)
+	}
+
+	bounds := img.Bounds()
+	if bounds.Dx() != 256 || bounds.Dy() != 256 {
+		t.Fatalf("expected 256x256 image, got %dx%d", bounds.Dx(), bounds.Dy())
+	}
+	t.Logf("read region bounds: %v", bounds)
+}
+
+func TestReadRegionHigherLevel(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	// Read from level 4 — a much lower resolution
+	img, err := s.ReadRegion(0, 0, 4, 512, 512)
+	if err != nil {
+		t.Fatalf("ReadRegion() at level 4 failed: %v", err)
+	}
+	bounds := img.Bounds()
+	if bounds.Dx() != 512 || bounds.Dy() != 512 {
+		t.Fatalf("expected 512x512 image, got %dx%d", bounds.Dx(), bounds.Dy())
+	}
+	t.Logf("level 4 region bounds: %v", bounds)
+}
+
+func TestReadRegionInvalidDimensions(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	_, err = s.ReadRegion(0, 0, 0, 0, 256)
+	if err == nil {
+		t.Fatal("expected error for zero width, got nil")
+	}
+}
+
+func TestReadRegionClosedSlide(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	s.Close()
+
+	_, err = s.ReadRegion(0, 0, 0, 256, 256)
+	if !errors.Is(err, ErrSlideClosed) {
+		t.Fatalf("expected ErrSlideClosed, got %v", err)
+	}
+}

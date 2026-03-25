@@ -7,6 +7,7 @@ package openslide
 */
 import "C"
 import (
+	"image"
 	"sync"
 	"unsafe"
 )
@@ -195,4 +196,77 @@ func (s *Slide) Properties() (Properties, error) {
 	}
 
 	return props, nil
+}
+
+// ReadRegion reads a region of the slide and returns it as a NRGBA image.
+// x, Y are coordinates in the level 0 referance frame.
+// w, h are the dimensions of the region to read at the given level.
+
+func (s *Slide) ReadRegion(x, y int64, level int32, w, h int64) (*image.NRGBA, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return nil, ErrSlideClosed
+	}
+
+	if w <= 0 || h <= 0 {
+		return nil, &ErrOpenSlide{msg: "region dimensions must be positive"}
+	}
+
+	// Allocate a Go slice to hold the pixel data.
+	// Openslide writes pre-multiplied ARGB pixels as unit32 values.
+	// Each pixel is 4 bytes, so total buffer size is w*h unit32 values
+	buf := make([]uint32, w*h)
+
+	C.openslide_read_region(
+		s.osr,
+		(*C.uint32_t)(unsafe.Pointer(&buf[0])),
+		C.int64_t(x),
+		C.int64_t(y),
+		C.int32_t(level),
+		C.int64_t(w),
+		C.int64_t(h),
+	)
+
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	// Convert the pre-multiplied ARGB to straight NRGBA
+	img := image.NewNRGBA(image.Rect(0, 0, int(w), int(h)))
+	premultipliedToNRGBA(buf, img, int(w), int(h))
+
+	return img, nil
+}
+
+// premultipliedToNRGBA converts OpenSlides's pre-multiplied ARGB pixels
+// to  Go's straight NRGBA format.
+// OpenSldie gives: ARGB pre-multiplied, packed into uint32 (native byte order)
+// image.NRGBA wants: RGBA straight alpha, 4 bytes per pixel
+
+func premultipliedToNRGBA(src []uint32, dst *image.NRGBA, w, h int) {
+	for i := 0; i < w*h; i++ {
+		pixel := src[i]
+
+		a := uint8(pixel >> 24)
+		r := uint8(pixel >> 16)
+		g := uint8(pixel >> 8)
+		b := uint8(pixel)
+
+		if a != 0 && a != 255 {
+			// Undo pre-mulitpication for partially transparent pixels
+			// Pre-multiplied means: r = r_straight * a / 255
+			// Straight means: r_straight = r * 255 / a
+			r = uint8(uint16(r) * 255 / uint16(a))
+			g = uint8(uint16(g) * 255 / uint16(a))
+			b = uint8(uint16(b) * 255 / uint16(a))
+		}
+
+		off := i * 4
+		dst.Pix[off+0] = r
+		dst.Pix[off+1] = g
+		dst.Pix[off+2] = b
+		dst.Pix[off+3] = a
+	}
 }

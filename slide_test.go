@@ -163,3 +163,37 @@ func TestBestLevelForDownsample(t *testing.T) {
 	}
 	t.Logf("best level for downsample 100.0: %d", level)
 }
+
+func TestProperties(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	props, err := s.Properties()
+	if err != nil {
+		t.Fatalf("Properties() failed: %v", err)
+	}
+	if len(props) == 0 {
+		t.Fatal("expected at least one property, got none")
+	}
+
+	// Log all properties so we can see what CMU-1.tiff contains
+	for k, v := range props {
+		t.Logf("%s = %s", k, v)
+	}
+}
+
+func TestPropertiesClosedSlide(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	s.Close()
+
+	_, err = s.Properties()
+	if !errors.Is(err, ErrSlideClosed) {
+		t.Fatalf("expected ErrSlideClosed, got %v", err)
+	}
+}

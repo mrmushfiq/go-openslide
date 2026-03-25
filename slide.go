@@ -157,3 +157,42 @@ func (s *Slide) BestLevelForDownsample(downsample float64) (int32, error) {
 
 	return int32(level), nil
 }
+
+// Properties returns the slide's metadata as a key-value map.
+// Common keys include openslide.mpp-x, openslide.objective-power,
+// and openslide.vendor
+
+func (s *Slide) Properties() (Properties, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return nil, ErrSlideClosed
+	}
+
+	// Get the null-terminated array of property name C strings.
+	// The array itself is owned by the library — do not free it.
+	names := C.openslide_get_property_names(s.osr)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	props := make(Properties)
+
+	// Iterate the null-terminated array of C strings.
+	// unsafe.Slice gives us a Go slice view over the C array.
+	// We stop when we hit a nil pointer (the null terminator).
+
+	for _, cname := range unsafe.Slice(names, 1024) {
+		if cname == nil {
+			break
+		}
+		key := C.GoString(cname)
+		cval := C.openslide_get_property_value(s.osr, cname)
+		if cval != nil {
+			props[key] = C.GoString(cval)
+		}
+	}
+
+	return props, nil
+}

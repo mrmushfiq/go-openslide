@@ -81,6 +81,20 @@ RUN apt-get update && apt-get install -y \
 
 ---
 
+## Test data
+
+Tests require a real whole slide image that is not included in this repo. Download the CMU-1 sample slide from the OpenSlide test data set:
+
+```sh
+mkdir -p testdata
+curl -L -o testdata/CMU-1.tiff \
+  https://openslide.cs.cmu.edu/download/openslide-testdata/Generic-TIFF/CMU-1.tiff
+```
+
+The file is ~195 MB. It is listed in `.gitignore` and should not be committed.
+
+---
+
 ## Build
 
 ```sh
@@ -90,7 +104,7 @@ pkg-config --cflags --libs openslide
 # Build the package
 go build ./...
 
-# Run tests
+# Run tests (requires testdata/CMU-1.tiff — see Test data section above)
 go test -v -race ./...
 ```
 

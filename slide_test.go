@@ -109,3 +109,57 @@ func TestLevelDimensionsClosedSlide(t *testing.T) {
 		t.Fatalf("expected ErrSlideClosed, got %v", err)
 	}
 }
+
+func TestLevelDownsample(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	// Level 0 always has downsample factor 1.0
+	ds, err := s.LevelDownsample(0)
+	if err != nil {
+		t.Fatalf("LevelDownsample(0) failed: %v", err)
+	}
+	if ds != 1.0 {
+		t.Fatalf("expected level 0 downsample = 1.0, got %f", ds)
+	}
+
+	// Higher levels should have downsample > 1.0
+	count, _ := s.LevelCount()
+	if count > 1 {
+		ds1, err := s.LevelDownsample(1)
+		if err != nil {
+			t.Fatalf("LevelDownsample(1) failed: %v", err)
+		}
+		if ds1 <= 1.0 {
+			t.Fatalf("expected level 1 downsample > 1.0, got %f", ds1)
+		}
+		t.Logf("level 1 downsample: %f", ds1)
+	}
+}
+
+func TestBestLevelForDownsample(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	// Downsample 1.0 should always return level 0
+	level, err := s.BestLevelForDownsample(1.0)
+	if err != nil {
+		t.Fatalf("BestLevelForDownsample(1.0) failed: %v", err)
+	}
+	if level != 0 {
+		t.Fatalf("expected level 0 for downsample 1.0, got %d", level)
+	}
+
+	// Large downsample should return a high level
+	level, err = s.BestLevelForDownsample(100.0)
+	if err != nil {
+		t.Fatalf("BestLevelForDownsample(100.0) failed: %v", err)
+	}
+	t.Logf("best level for downsample 100.0: %d", level)
+}

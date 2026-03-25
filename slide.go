@@ -119,3 +119,41 @@ func (s *Slide) LevelDimensions(level int32) (w, h int64, err error) {
 
 	return int64(cw), int64(ch), nil
 }
+
+// LevelDownsample returns the downsample factor for the given level.
+// Level 0 always returns 1.0. Level 1 might return 4.0, meaning it is
+// 4x smaller than level 0 in each dimension.
+func (s *Slide) LevelDownsample(level int32) (float64, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return 0, ErrSlideClosed
+	}
+
+	ds := C.openslide_get_level_downsample(s.osr, C.int32_t(level))
+	if err := s.checkError(); err != nil {
+		return 0, err
+	}
+
+	return float64(ds), nil
+}
+
+// BestLevelForDownsample returns the best level to use for the given
+// downsample factor. For example, passing 4.0 returns the level whose
+// downsample factor is closest to 4.0 without exceeding it.
+func (s *Slide) BestLevelForDownsample(downsample float64) (int32, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return 0, ErrSlideClosed
+	}
+
+	level := C.openslide_get_best_level_for_downsample(s.osr, C.double(downsample))
+	if err := s.checkError(); err != nil {
+		return 0, err
+	}
+
+	return int32(level), nil
+}

@@ -270,3 +270,179 @@ func premultipliedToNRGBA(src []uint32, dst *image.NRGBA, w, h int) {
 		dst.Pix[off+3] = a
 	}
 }
+
+func (s *Slide) AssociatedImageNames() ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return nil, ErrSlideClosed
+	}
+
+	names := C.openslide_get_associated_image_names(s.osr)
+
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	var result []string
+
+	for _, cname := range unsafe.Slice(names, 256) {
+		if cname == nil {
+			break
+		}
+
+		result = append(result, C.GoString(cname))
+	}
+
+	return result, nil
+}
+
+// AssociatedImageDimensions returns the width and height of a named
+// associated image.
+func (s *Slide) AssociatedImageDimensions(name string) (w, h int64, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return 0, 0, ErrSlideClosed
+	}
+
+	cname := C.CString(name)
+	defer C.free(unsafe.Pointer(cname))
+
+	var cw, ch C.int64_t
+	C.openslide_get_associated_image_dimensions(s.osr, cname, &cw, &ch)
+	if err := s.checkError(); err != nil {
+		return 0, 0, err
+	}
+
+	return int64(cw), int64(ch), nil
+}
+
+// ReadAssociatedImage reads a named associated image and returns it as
+// an NRGBA image.
+func (s *Slide) ReadAssociatedImage(name string) (*image.NRGBA, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return nil, ErrSlideClosed
+	}
+
+	cname := C.CString(name)
+	defer C.free(unsafe.Pointer(cname))
+
+	var cw, ch C.int64_t
+	C.openslide_get_associated_image_dimensions(s.osr, cname, &cw, &ch)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	w, h := int64(cw), int64(ch)
+	buf := make([]uint32, w*h)
+
+	C.openslide_read_associated_image(
+		s.osr,
+		cname,
+		(*C.uint32_t)(unsafe.Pointer(&buf[0])),
+	)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	img := image.NewNRGBA(image.Rect(0, 0, int(w), int(h)))
+	premultipliedToNRGBA(buf, img, int(w), int(h))
+
+	return img, nil
+}
+
+// ICCProfile returns the ICC color profile for the slide as a byte slice,
+// or nil if the slide has no ICC profile.
+func (s *Slide) ICCProfile() ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return nil, ErrSlideClosed
+	}
+
+	// Step 1: get the size of the ICC profile in bytes.
+	size := C.openslide_get_icc_profile_size(s.osr)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	// A size of 0 means no ICC profile is available.
+	if size == 0 {
+		return nil, nil
+	}
+
+	// Step 2: allocate a Go byte slice of that size.
+	buf := make([]byte, int(size))
+
+	// Step 3: fill the buffer with the ICC profile bytes.
+	C.openslide_read_icc_profile(
+		s.osr,
+		unsafe.Pointer(&buf[0]),
+	)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	return buf, nil
+}
+
+// AssociatedImageICCProfile returns the ICC color profile for a named
+// associated image, or nil if none is available.
+func (s *Slide) AssociatedImageICCProfile(name string) ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed {
+		return nil, ErrSlideClosed
+	}
+
+	cname := C.CString(name)
+	defer C.free(unsafe.Pointer(cname))
+
+	// Step 1: get size.
+	size := C.openslide_get_associated_image_icc_profile_size(s.osr, cname)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	// A size of 0 means no ICC profile for this associated image.
+	if size == 0 {
+		return nil, nil
+	}
+
+	// Step 2: allocate.
+	buf := make([]byte, int(size))
+
+	// Step 3: fill.
+	C.openslide_read_associated_image_icc_profile(
+		s.osr,
+		cname,
+		unsafe.Pointer(&buf[0]),
+	)
+	if err := s.checkError(); err != nil {
+		return nil, err
+	}
+
+	return buf, nil
+}
+
+// SetCache attaches a shared tile cache to this slide.
+// The cache must not be released while the slide is still open.
+func (s *Slide) SetCache(c *Cache) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.closed {
+		return ErrSlideClosed
+	}
+
+	C.openslide_set_cache(s.osr, c.cache)
+	return s.checkError()
+}

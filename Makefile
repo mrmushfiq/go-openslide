@@ -12,6 +12,9 @@ lint:
 clean:
 	go clean ./...
 
+bench:
+	go test -bench=. -benchmem ./...
+
 check-openslide:
 	@pkg-config --modversion openslide 2>/dev/null || \
 		echo "WARNING: OpenSlide not found. Install OpenSlide 4.0+ or use Docker."

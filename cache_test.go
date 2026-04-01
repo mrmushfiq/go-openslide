@@ -36,25 +36,95 @@ func TestSetCache(t *testing.T) {
 	}
 }
 
-// Run benchmark test
-// go test -bench=. -benchmem -benchtime=30s -count=3 ./...
 func BenchmarkReadRegionNoCache(b *testing.B) {
-	s, _ := Open(testSlide)
+	s, err := Open(testSlide)
+	if err != nil {
+		b.Fatalf("Open() failed: %v", err)
+	}
 	defer s.Close()
-	// no cache attached
+
+	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		s.ReadRegion(0, 0, 0, 256, 256)
+		_, err := s.ReadRegion(0, 0, 0, 256, 256)
+		if err != nil {
+			b.Fatalf("ReadRegion() failed: %v", err)
+		}
 	}
 }
 
 func BenchmarkReadRegionWithCache(b *testing.B) {
-	s, _ := Open(testSlide)
+	s, err := Open(testSlide)
+	if err != nil {
+		b.Fatalf("Open() failed: %v", err)
+	}
 	defer s.Close()
-	cache, _ := NewCache(256 * 1024 * 1024)
+
+	cache, err := NewCache(256 * 1024 * 1024)
+	if err != nil {
+		b.Fatalf("NewCache() failed: %v", err)
+	}
 	defer cache.Release()
-	s.SetCache(cache)
+
+	if err := s.SetCache(cache); err != nil {
+		b.Fatalf("SetCache() failed: %v", err)
+	}
+
+	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		// same region every time → cache hit after first read
-		s.ReadRegion(0, 0, 0, 256, 256)
+		// Same region every iteration — should be a cache hit after first read
+		_, err := s.ReadRegion(0, 0, 0, 256, 256)
+		if err != nil {
+			b.Fatalf("ReadRegion() failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkDeepZoomTile(b *testing.B) {
+	s, err := Open(testSlide)
+	if err != nil {
+		b.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	dz, err := NewDeepZoomGenerator(s, 254, 1, true)
+	if err != nil {
+		b.Fatalf("NewDeepZoomGenerator() failed: %v", err)
+	}
+
+	lastLevel := dz.LevelCount() - 1
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := dz.GetTile(lastLevel, 0, 0)
+		if err != nil {
+			b.Fatalf("GetTile() failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkEncodeTileJPEG(b *testing.B) {
+	s, err := Open(testSlide)
+	if err != nil {
+		b.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	dz, err := NewDeepZoomGenerator(s, 254, 1, true)
+	if err != nil {
+		b.Fatalf("NewDeepZoomGenerator() failed: %v", err)
+	}
+
+	// Get a tile once outside the loop — we're benchmarking encoding only
+	tile, err := dz.GetTile(dz.LevelCount()-1, 0, 0)
+	if err != nil {
+		b.Fatalf("GetTile() failed: %v", err)
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := dz.EncodeTile(tile, "jpeg")
+		if err != nil {
+			b.Fatalf("EncodeTile() failed: %v", err)
+		}
 	}
 }

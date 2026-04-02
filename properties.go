@@ -2,11 +2,40 @@ package openslide
 
 import "strconv"
 
+const (
+	// PropertyVendor is the vendor identification string.
+	PropertyVendor = "openslide.vendor"
+
+	// PropertyComment is the slide comment if available.
+	PropertyComment = "openslide.comment"
+
+	// PropertyMPPX is the microns per pixel in the X dimension.
+	PropertyMPPX = "openslide.mpp-x"
+
+	// PropertyMPPY is the microns per pixel in the Y dimension.
+	PropertyMPPY = "openslide.mpp-y"
+
+	// PropertyObjectivePower is the objective power of the scanner lens.
+	PropertyObjectivePower = "openslide.objective-power"
+
+	// PropertyBoundsX is the X coordinate of the non-empty slide region.
+	PropertyBoundsX = "openslide.bounds-x"
+
+	// PropertyBoundsY is the Y coordinate of the non-empty slide region.
+	PropertyBoundsY = "openslide.bounds-y"
+
+	// PropertyBoundsWidth is the width of the non-empty slide region.
+	PropertyBoundsWidth = "openslide.bounds-width"
+
+	// PropertyBoundsHeight is the height of the non-empty slide region.
+	PropertyBoundsHeight = "openslide.bounds-height"
+)
+
 // GetMPP returns the microns per pixel in X and Y dimensions.
 // ok is false if the properties are not available.
 func (p Properties) GetMPP() (mppX, mppY float64, ok bool) {
-	xStr, hasX := p["openslide.mpp-x"]
-	yStr, hasY := p["openslide.mpp-y"]
+	xStr, hasX := p[PropertyMPPX]
+	yStr, hasY := p[PropertyMPPY]
 	if !hasX || !hasY {
 		return 0, 0, false
 	}
@@ -27,7 +56,7 @@ func (p Properties) GetMPP() (mppX, mppY float64, ok bool) {
 // GetObjectivePower returns the objective power of the scanner lens.
 // ok is false if the property is not available.
 func (p Properties) GetObjectivePower() (float64, bool) {
-	str, ok := p["openslide.objective-power"]
+	str, ok := p[PropertyObjectivePower]
 	if !ok {
 		return 0, false
 	}
@@ -55,10 +84,10 @@ func (p Properties) GetBounds() (x, y, w, h int64, ok bool) {
 		return val, true
 	}
 
-	x, okX := parse("openslide.bounds-x")
-	y, okY := parse("openslide.bounds-y")
-	w, okW := parse("openslide.bounds-width")
-	h, okH := parse("openslide.bounds-height")
+	x, okX := parse(PropertyBoundsX)
+	y, okY := parse(PropertyBoundsY)
+	w, okW := parse(PropertyBoundsWidth)
+	h, okH := parse(PropertyBoundsHeight)
 
 	if !okX || !okY || !okW || !okH {
 		return 0, 0, 0, 0, false
@@ -69,10 +98,10 @@ func (p Properties) GetBounds() (x, y, w, h int64, ok bool) {
 
 // GetVendor returns the vendor identification string.
 func (p Properties) GetVendor() string {
-	return p["openslide.vendor"]
+	return p[PropertyVendor]
 }
 
 // GetComment returns the slide comment if available.
 func (p Properties) GetComment() string {
-	return p["openslide.comment"]
+	return p[PropertyComment]
 }

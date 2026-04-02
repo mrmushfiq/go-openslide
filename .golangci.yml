@@ -6,18 +6,17 @@ linters:
     - errcheck     # catches unchecked errors
     - staticcheck  # comprehensive static analysis (includes gosimple and unused)
     - misspell     # catches spelling mistakes in comments
-    - gofmt        # enforces standard formatting
   settings:
     errcheck:
-      # Don't flag unchecked errors on Close() calls
-      # since we use defer s.Close() idiomatically
       exclude-functions:
         - (io.Closer).Close
-
-issues:
   exclusions:
     rules:
       # Test files get more relaxed rules
       - path: _test\.go
         linters:
           - errcheck
+
+formatters:
+  enable:
+    - gofmt

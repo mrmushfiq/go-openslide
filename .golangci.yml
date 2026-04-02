@@ -1,19 +1,18 @@
+version: "2"
+
 linters:
   enable:
     - govet        # catches suspicious constructs
     - errcheck     # catches unchecked errors
-    - staticcheck  # comprehensive static analysis
-    - gosimple     # simplification suggestions
-    - unused       # catches unused code
+    - staticcheck  # comprehensive static analysis (includes gosimple and unused)
     - misspell     # catches spelling mistakes in comments
     - gofmt        # enforces standard formatting
-
-linters-settings:
-  errcheck:
-    # Don't flag unchecked errors on Close() calls
-    # since we use defer s.Close() idiomatically
-    exclude-functions:
-      - (io.Closer).Close
+  settings:
+    errcheck:
+      # Don't flag unchecked errors on Close() calls
+      # since we use defer s.Close() idiomatically
+      exclude-functions:
+        - (io.Closer).Close
 
 issues:
   exclude-rules:

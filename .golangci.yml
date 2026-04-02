@@ -15,8 +15,9 @@ linters:
         - (io.Closer).Close
 
 issues:
-  exclude-rules:
-    # Test files get more relaxed rules
-    - path: _test\.go
-      linters:
-        - errcheck
+  exclusions:
+    rules:
+      # Test files get more relaxed rules
+      - path: _test\.go
+        linters:
+          - errcheck

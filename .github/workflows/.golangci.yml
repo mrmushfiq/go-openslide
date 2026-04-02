@@ -1,0 +1,23 @@
+linters:
+  enable:
+    - govet        # catches suspicious constructs
+    - errcheck     # catches unchecked errors
+    - staticcheck  # comprehensive static analysis
+    - gosimple     # simplification suggestions
+    - unused       # catches unused code
+    - misspell     # catches spelling mistakes in comments
+    - gofmt        # enforces standard formatting
+
+linters-settings:
+  errcheck:
+    # Don't flag unchecked errors on Close() calls
+    # since we use defer s.Close() idiomatically
+    exclude-functions:
+      - (io.Closer).Close
+
+issues:
+  exclude-rules:
+    # Test files get more relaxed rules
+    - path: _test\.go
+      linters:
+        - errcheck

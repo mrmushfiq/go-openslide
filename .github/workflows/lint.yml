@@ -1,0 +1,51 @@
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Install OpenSlide 4.0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            meson \
+            ninja-build \
+            gcc \
+            g++ \
+            libglib2.0-dev \
+            libtiff-dev \
+            libjpeg-dev \
+            libopenjp2-7-dev \
+            libsqlite3-dev \
+            libcairo2-dev \
+            libgdk-pixbuf-2.0-dev \
+            libxml2-dev \
+            zlib1g-dev \
+            libpng-dev
+          git clone --branch v4.0.0 --depth 1 \
+            https://github.com/openslide/openslide.git /tmp/openslide
+          cd /tmp/openslide
+          meson setup builddir
+          meson compile -C builddir
+          sudo meson install -C builddir
+          sudo ldconfig
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest

@@ -31,6 +31,9 @@ type DeepZoomGenerator struct {
 
 	// Dimensions of each DZ level in tiles
 	dzLevelTileCounts [][2]int64
+
+	// Color that transparent slide regions are flattened onto
+	bg [3]uint8
 }
 
 // NewDeepZoomGenerator creates a DeepZoomGenerator from a Slide.
@@ -110,6 +113,7 @@ func NewDeepZoomGenerator(s *Slide, tileSize, overlap int, limitBounds bool) (*D
 		dzLevelCount:      dzLevelCount,
 		dzLevelDimensions: dzLevelDimensions,
 		dzLevelTileCounts: dzLevelTileCounts,
+		bg:                props.backgroundColor(),
 	}, nil
 }
 
@@ -157,7 +161,8 @@ func (dz *DeepZoomGenerator) GetDZI(format string) (string, error) {
 }
 
 // GetTile returns the tile image at the given Deep Zoom level, column, and row.
-// format should be "jpeg" or "png".
+// The tile is fully opaque: transparent slide regions are filled with the
+// slide's background color (white if the slide declares none).
 func (dz *DeepZoomGenerator) GetTile(level, col, row int) (*image.NRGBA, error) {
 	if level < 0 || level >= dz.dzLevelCount {
 		return nil, &ErrOpenSlide{msg: fmt.Sprintf("invalid DZ level %d", level)}
@@ -237,36 +242,18 @@ func (dz *DeepZoomGenerator) GetTile(level, col, row int) (*image.NRGBA, error) 
 		return nil, err
 	}
 
-	// Step 8: if the read dimensions differ from the desired tile dimensions
-	// (due to rounding or OpenSlide level mismatch), resize to tileW×tileH.
+	// Step 8: flatten transparent regions onto the slide background color,
+	// so they don't encode as black.
+	compositeOnto(img, dz.bg)
+
+	// Step 9: if the read dimensions differ from the desired tile dimensions
+	// (lower DZ level than the OpenSlide level, or rounding), resize to
+	// tileW×tileH by area averaging.
 	if int64(img.Bounds().Dx()) != tileW || int64(img.Bounds().Dy()) != tileH {
-		img = resizeNRGBA(img, int(tileW), int(tileH))
+		img = resizeArea(img, int(tileW), int(tileH))
 	}
 
 	return img, nil
-}
-
-// resizeNRGBA resizes an NRGBA image to the given dimensions using
-// nearest-neighbour interpolation. Simple but fast for tile serving.
-func resizeNRGBA(src *image.NRGBA, w, h int) *image.NRGBA {
-	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
-	srcW := src.Bounds().Dx()
-	srcH := src.Bounds().Dy()
-
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			// Map destination pixel back to source pixel.
-			srcX := x * srcW / w
-			srcY := y * srcH / h
-			srcOff := srcY*src.Stride + srcX*4
-			dstOff := y*dst.Stride + x*4
-			dst.Pix[dstOff+0] = src.Pix[srcOff+0]
-			dst.Pix[dstOff+1] = src.Pix[srcOff+1]
-			dst.Pix[dstOff+2] = src.Pix[srcOff+2]
-			dst.Pix[dstOff+3] = src.Pix[srcOff+3]
-		}
-	}
-	return dst
 }
 
 // EncodeTile encodes a tile image to JPEG or PNG bytes.

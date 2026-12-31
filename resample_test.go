@@ -105,6 +105,26 @@ func TestResizeAreaPreservesMean(t *testing.T) {
 	}
 }
 
+// The smallest DZ levels can shrink a whole OpenSlide level to a few pixels.
+// Weights must stay accurate over thousands of taps. The image is dark on the
+// left half and bright on the right, so misplaced weight shifts the result.
+func TestResizeAreaLargeFactors(t *testing.T) {
+	for _, sz := range [][2]int{{1500, 20}, {3000, 20}, {6000, 20}, {9000, 20}, {4200, 4200}} {
+		src := image.NewNRGBA(image.Rect(0, 0, sz[0], sz[1]))
+		for i := 0; i < len(src.Pix); i += 4 {
+			var v uint8
+			if (i/4)%sz[0] >= sz[0]/2 {
+				v = 200
+			}
+			src.Pix[i], src.Pix[i+1], src.Pix[i+2], src.Pix[i+3] = v, v, v, 255
+		}
+		got := resizeArea(src, 1, 1).Pix
+		if got[0] < 99 || got[0] > 101 || got[3] != 255 {
+			t.Errorf("%dx%d: got %v, want ~100 with alpha 255", sz[0], sz[1], got)
+		}
+	}
+}
+
 func TestCompositeOnto(t *testing.T) {
 	tests := []struct {
 		name string

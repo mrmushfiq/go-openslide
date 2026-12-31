@@ -71,7 +71,8 @@ func rowOpaque(row []byte) bool {
 // it. This avoids the aliasing of nearest-neighbour when downsampling.
 func resizeArea(src *image.NRGBA, w, h int) *image.NRGBA {
 	sw, sh := src.Rect.Dx(), src.Rect.Dy()
-	if sw%w == 0 && sh%h == 0 && sw/w == sh/h {
+	// The factor is capped so the box sums cannot overflow uint32.
+	if sw%w == 0 && sh%h == 0 && sw/w == sh/h && sw/w <= 256 {
 		return boxDownsample(src, w, h, sw/w)
 	}
 	// Separable: horizontal pass into tmp (w×sh), then vertical into dst.
@@ -165,7 +166,9 @@ func boxDownsample(src *image.NRGBA, w, h, k int) *image.NRGBA {
 	return dst
 }
 
-const weightBits = 12
+// weightBits is the fixed-point precision of the resize weights. A full
+// horizontal sum (255<<16) still fits in uint32.
+const weightBits = 16
 
 type tap struct {
 	idx int
@@ -183,26 +186,20 @@ func areaWeights(sn, dn int) [][]tap {
 	for d := 0; d < dn; d++ {
 		lo, hi := float64(d)*scale, float64(d+1)*scale
 		start := len(backing)
-		var total uint32
+		// Round the running coverage rather than each weight, so rounding
+		// error does not accumulate over many taps and the sum is exact.
+		var prev uint32
 		for s := int(lo); s < sn && float64(s) < hi; s++ {
-			cover := min(hi, float64(s+1)) - max(lo, float64(s))
-			if cover <= 0 {
-				continue
+			cum := uint32((min(hi, float64(s+1))-lo)/scale*one + 0.5)
+			if cum > prev {
+				backing = append(backing, tap{s, cum - prev})
+				prev = cum
 			}
-			w := uint32(cover/scale*one + 0.5)
-			backing = append(backing, tap{s, w})
-			total += w
 		}
 		taps := backing[start:len(backing):len(backing)]
-		// Put rounding error on the largest tap so weights sum exactly to one.
-		if len(taps) > 0 && total != one {
-			best := 0
-			for i, t := range taps {
-				if t.w > taps[best].w {
-					best = i
-				}
-			}
-			taps[best].w = uint32(int64(taps[best].w) + one - int64(total))
+		// Float error in hi can leave the last source pixel a hair short.
+		if len(taps) > 0 {
+			taps[len(taps)-1].w += one - prev
 		}
 		out[d] = taps
 	}

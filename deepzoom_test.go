@@ -1,6 +1,7 @@
 package openslide
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -262,4 +263,98 @@ func TestEncodeTilePNG(t *testing.T) {
 		t.Fatal("expected non-empty PNG bytes")
 	}
 	t.Logf("PNG tile size: %d bytes", len(data))
+}
+
+func boundsProps(x, y, w, h string) Properties {
+	return Properties{
+		PropertyBoundsX: x, PropertyBoundsY: y,
+		PropertyBoundsWidth: w, PropertyBoundsHeight: h,
+	}
+}
+
+// With limitBounds, tiles must come from inside the bounds rectangle, not
+// from the same position relative to the slide's top-left corner.
+func TestGetTileLimitBoundsOffset(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	const bx, by = 20000, 12000
+	props := boundsProps("20000", "12000", "8192", "4096")
+	bounded, err := newDeepZoomGenerator(s, props, 254, 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unbounded, err := newDeepZoomGenerator(s, props, 254, 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := bounded.LevelDimensions()[bounded.LevelCount()-1]; last != [2]int64{8192, 4096} {
+		t.Fatalf("full-res dimensions = %v, want bounds size", last)
+	}
+
+	// Each case maps 1:1 onto an OpenSlide level, so pixels match exactly.
+	for _, tt := range []struct {
+		name    string
+		osLevel int32
+		scale   int64
+	}{
+		{"full-res", 0, 1},
+		{"half-res", 1, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fromTop := int(tt.osLevel) + 1
+			// Tile (1,1) starts at 254 minus 1px of overlap.
+			got, err := bounded.GetTile(bounded.LevelCount()-fromTop, 1, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := s.ReadRegion(bx+253*tt.scale, by+253*tt.scale, tt.osLevel, 256, 256)
+			if err != nil {
+				t.Fatal(err)
+			}
+			compositeOnto(want, bounded.bg)
+			if !bytes.Equal(got.Pix, want.Pix) {
+				t.Error("tile does not match the slide region inside the bounds")
+			}
+
+			// Guards against a blank region making the check above meaningless.
+			origin, err := unbounded.GetTile(unbounded.LevelCount()-fromTop, 1, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Equal(got.Pix, origin.Pix) {
+				t.Error("bounded tile is identical to the tile at the slide origin")
+			}
+		})
+	}
+}
+
+func TestLimitBoundsInvalidUsesFullSlide(t *testing.T) {
+	s, err := Open(testSlide)
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+	defer s.Close()
+
+	w, h, err := s.Level0Dimensions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, props := range []Properties{
+		{},
+		boundsProps("100", "100", "0", "500"),
+		boundsProps("100", "100", "-5", "500"),
+	} {
+		dz, err := newDeepZoomGenerator(s, props, 254, 1, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dz.slideW != w || dz.slideH != h || dz.offsetX != 0 || dz.offsetY != 0 {
+			t.Errorf("props %v: got %dx%d at (%d,%d), want full slide at origin",
+				props, dz.slideW, dz.slideH, dz.offsetX, dz.offsetY)
+		}
+	}
 }

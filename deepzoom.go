@@ -23,6 +23,11 @@ type DeepZoomGenerator struct {
 	slideW int64
 	slideH int64
 
+	// Level 0 position of the pyramid's top-left corner. Non-zero only when
+	// limitBounds is set and the slide's bounds don't start at the origin.
+	offsetX int64
+	offsetY int64
+
 	// Number of Deep Zoom levels
 	dzLevelCount int
 
@@ -48,18 +53,24 @@ func NewDeepZoomGenerator(s *Slide, tileSize, overlap int, limitBounds bool) (*D
 		return nil, &ErrOpenSlide{msg: "overlap must be non-negative"}
 	}
 
-	// Get the slide dimensions we'll base the pyramid on.
-	// If limitBounds is set and bounds properties exist, use those.
-	var slideW, slideH int64
-
 	props, err := s.Properties()
 	if err != nil {
 		return nil, err
 	}
+	return newDeepZoomGenerator(s, props, tileSize, overlap, limitBounds)
+}
+
+// newDeepZoomGenerator builds the generator from already-read properties, so
+// tests can supply bounds that the test slides don't have.
+func newDeepZoomGenerator(s *Slide, props Properties, tileSize, overlap int, limitBounds bool) (*DeepZoomGenerator, error) {
+	// Get the slide region we'll base the pyramid on.
+	// If limitBounds is set and valid bounds properties exist, use those.
+	var slideW, slideH, offsetX, offsetY int64
+	var err error
 
 	if limitBounds {
-		if _, _, w, h, ok := props.GetBounds(); ok {
-			slideW, slideH = w, h
+		if x, y, w, h, ok := props.GetBounds(); ok && w > 0 && h > 0 {
+			offsetX, offsetY, slideW, slideH = x, y, w, h
 		}
 	}
 
@@ -110,6 +121,8 @@ func NewDeepZoomGenerator(s *Slide, tileSize, overlap int, limitBounds bool) (*D
 		limitBounds:       limitBounds,
 		slideW:            slideW,
 		slideH:            slideH,
+		offsetX:           offsetX,
+		offsetY:           offsetY,
 		dzLevelCount:      dzLevelCount,
 		dzLevelDimensions: dzLevelDimensions,
 		dzLevelTileCounts: dzLevelTileCounts,
@@ -222,9 +235,9 @@ func (dz *DeepZoomGenerator) GetTile(level, col, row int) (*image.NRGBA, error) 
 	}
 
 	// Step 5: convert DZ level coordinates to level 0 coordinates.
-	// DZ level coords × scale = level 0 coords
-	x0 := int64(math.Round(float64(tileX) * scale))
-	y0 := int64(math.Round(float64(tileY) * scale))
+	// DZ level coords × scale + bounds offset = level 0 coords
+	x0 := dz.offsetX + int64(math.Round(float64(tileX)*scale))
+	y0 := dz.offsetY + int64(math.Round(float64(tileY)*scale))
 
 	// Step 6: convert level 0 region size to OpenSlide level size.
 	// At osLevel with osDownsample, we need to read more pixels to

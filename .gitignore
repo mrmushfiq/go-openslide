@@ -20,4 +20,5 @@ dev-docs/
 # OS
 .DS_Store
 Thumbs.db
-testdata/
+testdata/*
+!testdata/checker.tiff

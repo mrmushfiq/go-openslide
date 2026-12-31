@@ -48,11 +48,21 @@ jobs:
           sudo meson install -C builddir
           sudo ldconfig
 
+      - name: Cache test data
+        id: testdata
+        uses: actions/cache@v4
+        with:
+          path: testdata/CMU-1.tiff
+          key: testdata-cmu-1-73a7e89b
+
+      # Mirrored from openslide.cs.cmu.edu, which is not always reachable.
       - name: Download test data
+        if: steps.testdata.outputs.cache-hit != 'true'
         run: |
           mkdir -p testdata
-          curl -L -o testdata/CMU-1.tiff \
-            https://openslide.cs.cmu.edu/download/openslide-testdata/Generic-TIFF/CMU-1.tiff
+          curl -fsSL --retry 3 --connect-timeout 20 -o testdata/CMU-1.tiff \
+            https://github.com/mrmushfiq/go-openslide/releases/download/testdata/CMU-1.tiff
+          echo "73a7e89bc15576587c3d68e55d9bf92f09690280166240b48ff4b48230b13bcd  testdata/CMU-1.tiff" | sha256sum -c -
 
       - name: Build
         run: go build ./...
